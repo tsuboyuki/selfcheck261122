@@ -92,13 +92,12 @@ svg.chart{width:100%;height:auto;display:block}
 .empty{text-align:center;padding:26px 10px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.show{opacity:.92}
-.scat{border-top:1px solid var(--line);padding:10px 0 4px}
-.scath{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-bottom:4px}
-.srow{display:grid;grid-template-columns:1fr 58px;gap:2px 8px;align-items:center;padding:5px 0;font-size:14px}
-.srow b{text-align:right;font-variant-numeric:tabular-nums}
-.zbar{grid-column:1 / 3;position:relative;height:6px;background:var(--line);border-radius:3px}
-.zbar::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
-.zbar i{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px}
+.sth{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin:14px 2px 6px}
+table.st{width:100%;border-collapse:collapse;background:var(--card);font-size:14px;table-layout:fixed;margin-bottom:4px}
+table.st td{border:1px solid var(--box);padding:8px 9px;line-height:1.45;vertical-align:middle}
+table.st td.rk{width:30px;text-align:center;color:var(--sub)}
+table.st td.num{width:66px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.sp{color:var(--accent)} .sm{color:var(--warn)} .sz{color:var(--sub)}
 .cal .c.rec{background:var(--accent-soft)}
 .cal .c.rec small{color:var(--accent)}
 .notice{background:var(--accent-soft);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
@@ -268,31 +267,32 @@ function renderHistory(){
     for(const id of dayIds(k)){ const x = sc[id] ||= {sum:0, n:0, ok:0, ng:0}; const v = r.v[id] || 0; x.sum += v; x.n++; if(v === 1) x.ok++; if(v === -1) x.ng++; } }
   const score = id => sc[id] && sc[id].n ? sc[id].sum / sc[id].n : null;
   const fmt = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(2);
-  const col = v => v == null ? 'var(--sub)' : v < 0 ? 'var(--warn)' : 'var(--text)';
-  const zbar = v => { const w = v == null ? 0 : Math.min(1, Math.abs(v)) * 50;
-    return `<div class="zbar"><i style="${v != null && v < 0 ? `right:50%;background:var(--warn)` : `left:50%`};width:${w}%"></i></div>`; };
+  const cls = v => v == null || v === 0 ? 'sz' : v > 0 ? 'sp' : 'sm';
 
   let h = `<h1>記録</h1><div class="seg">${[7,30,90,365].map(n => `<button data-r="${n}" class="${n === histRange ? 'on' : ''}">${n === 365 ? '1年' : n + '日'}</button>`).join('')}</div>
     <p class="muted" style="margin:-2px 2px 12px">${fmtKey(days[0])}〜${fmtKey(tk)}　記録 ${recDays.length} 日</p>`;
 
-  h += `<div class="card"><h2>項目別スコア <span class="cnt">−1.00〜+1.00</span></h2>
-    <p class="muted" style="margin:0 0 6px">スコア＝期間中の点数（○＋1・機会なし0・✕−1）の合計÷記録日数<br>大分類のスコア＝その分類の項目スコアの平均</p>`;
+  // プラス／マイナス Top5（使用中の項目のみ）
+  const live = [];
+  for(const c of cats()) for(const it of itemsOf(c)){ const v = score(it.id); if(v != null && v !== 0) live.push({it, v, x:sc[it.id]}); }
+  const plus = live.filter(o => o.v > 0).sort((a,b) => b.v - a.v || b.x.ok - a.x.ok).slice(0,5);
+  const minus = live.filter(o => o.v < 0).sort((a,b) => a.v - b.v || b.x.ng - a.x.ng).slice(0,5);
+  const rankTable = (arr, empty) => arr.length
+    ? `<table class="st">${arr.map((o,i) => `<tr><td class="rk">${i+1}</td><td>${esc(o.it.text)}</td><td class="num ${cls(o.v)}">${fmt(o.v)}</td></tr>`).join('')}</table>`
+    : `<p class="muted" style="margin:0 2px 8px">${empty}</p>`;
+  h += `<div class="sth sp">プラス Top5</div>${rankTable(plus, 'この期間にプラスの項目はありません。')}`;
+  h += `<div class="sth sm">マイナス Top5</div>${rankTable(minus, 'この期間にマイナスの項目はありません。')}`;
+
+  // 項目別スコア
+  h += `<h2 style="margin:18px 2px 2px">項目別スコア</h2>
+    <p class="muted" style="margin:0 2px 4px">スコア＝期間中の点数（○＋1・機会なし0・✕−1）の合計÷記録日数（−1.00〜+1.00）。大分類＝項目スコアの平均。</p>`;
   for(const c of cats()){
     const its = itemsOf(c), vals = its.map(i => score(i.id)).filter(v => v != null);
     const cv = vals.length ? vals.reduce((a,b) => a+b, 0) / vals.length : null;
-    h += `<div class="scat"><div class="scath"><span>${esc(c.name)}</span><b style="color:${col(cv)}">${fmt(cv)}</b></div>`;
-    for(const it of its){ const v = score(it.id);
-      h += `<div class="srow"><div class="stxt">${esc(it.text)}</div><b style="color:${col(v)}">${fmt(v)}</b>${zbar(v)}</div>`; }
-    h += `</div>`;
+    h += `<div class="sth"><span>${esc(c.name)}</span><span class="${cls(cv)}">${fmt(cv)}</span></div><table class="st">`;
+    for(const it of its){ const v = score(it.id); h += `<tr><td>${esc(it.text)}</td><td class="num ${cls(v)}">${fmt(v)}</td></tr>`; }
+    h += `</table>`;
   }
-  h += `</div>`;
-
-  // できていない項目
-  const rank = Object.entries(sc).filter(([id,x]) => x.ng > 0 && findItem(id) && !findItem(id).item.deleted && !findItem(id).cat.deleted)
-    .map(([id,x]) => ({id, v:x.sum/x.n, ng:x.ng})).sort((a,b) => a.v - b.v || b.ng - a.ng).slice(0,5);
-  h += `<div class="card"><h2>できていない項目 <span class="cnt">スコアの低い順</span></h2>`;
-  h += rank.length ? `<ul class="rank">${rank.map(x => `<li><b style="color:${col(x.v)}">${fmt(x.v)}</b><span>${esc(findItem(x.id).item.text)}<br><small class="muted">できなかった ${x.ng} 回</small></span></li>`).join('')}</ul>` : `<p class="muted" style="margin:0">この期間に✕のついた項目はありません。</p>`;
-  h += `</div>`;
 
   // 推移グラフ（その日の全項目の平均点）
   const dv = days.map(k => { const r = state.records[k]; if(!r) return null; const ids = dayIds(k); if(!ids.length) return null;
@@ -377,7 +377,7 @@ function renderSettings(){
     <button class="btn sub" id="bk">バックアップを書き出す</button>
     <button class="btn sub" id="rs">バックアップから復元</button>
     <button class="btn sub" id="imp">項目ファイルを読み込む</button></div>`;
-  h += `<p class="muted" style="text-align:center">セルフチェック v1.4</p>`;
+  h += `<p class="muted" style="text-align:center">セルフチェック v1.5</p>`;
   $('#view').innerHTML = h;
 
   if(navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $('#persist'); if(el) el.textContent = p ? '（保護モード：有効）' : ''; });
