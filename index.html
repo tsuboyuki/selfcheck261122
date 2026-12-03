@@ -34,6 +34,28 @@ h2 .cnt{font-size:13px;color:var(--sub);font-weight:normal;white-space:nowrap}
 .guide{margin:0;padding:0;list-style:none}
 .guide li{padding:7px 0;border-bottom:1px solid var(--line);font-size:15.5px}
 .guide li:last-child{border-bottom:none}
+.word{background:var(--accent-soft);border:none;border-radius:14px;padding:22px 16px 14px;margin:0 0 12px;width:100%;text-align:center;display:block}
+.word .lb{font-size:12.5px;color:var(--sub)}
+.word .tx{font-size:21px;font-weight:700;line-height:1.6;white-space:pre-line;margin:10px 0 12px}
+.word .hint{font-size:12px;color:var(--sub)}
+details.vs{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 8px}
+details.vs>summary{list-style:none;padding:13px 14px;font-weight:600;font-size:15.5px;display:flex;justify-content:space-between;align-items:center}
+details.vs>summary::-webkit-details-marker{display:none}
+details.vs>summary::after{content:'›';color:var(--sub);font-size:20px;transform:rotate(90deg);transition:transform .15s}
+details.vs[open]>summary::after{transform:rotate(-90deg)}
+details.vs .body{padding:0 14px 10px}
+details.ved{margin:10px 0 0;border-top:1px solid var(--line)}
+details.ved>summary{padding:10px 0;font-weight:600;font-size:15px}
+.ved .wrow{display:flex;gap:6px;align-items:flex-start;margin:0 0 8px}
+.ved .wrow textarea{flex:1}
+.ved .wtools{display:flex;flex-direction:column;gap:4px}
+.ved .sec{border:1px solid var(--line);border-radius:12px;padding:8px;margin:0 0 10px}
+.ved .shead{display:flex;gap:6px;align-items:center;margin:0 0 6px}
+.ved .shead input{flex:1}
+.vs .ln{padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.vs .sub{font-weight:600;font-size:14px;color:var(--accent);padding:12px 0 4px}
+.vs .h{font-weight:600}
+.vs .wl{white-space:pre-line}
 .big{font-size:40px;font-weight:700;line-height:1.1}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
 .bar>i{display:block;height:100%;background:var(--accent);border-radius:4px}
@@ -117,7 +139,7 @@ table.st td.num{width:66px;text-align:right;font-weight:700;font-variant-numeric
 'use strict';
 /* ===== 保存 ===== */
 const LS_KEY = 'selfcheck.v1';
-function defaultState(){ return {version:1, config:{guidelines:[], goal:'', categories:[], dayStartHour:3}, records:{}, meta:{}}; }
+function defaultState(){ return {version:1, config:{guidelines:[], goal:'', categories:[], dayStartHour:3, vision:null}, records:{}, meta:{}}; }
 function load(){
   try{
     const s = localStorage.getItem(LS_KEY);
@@ -188,14 +210,13 @@ function dayStat(k, catId){
 function refreshTodayIds(){ const r = state.records[todayKey()]; if(r) r.ids = activeIds(); }
 
 /* ===== 画面切替 ===== */
-let tab = 'home', viewDate = null, histMonth = null, histRange = 30;
+let vedOpen = new Set(), wordIdx = null, tab = 'home', viewDate = null, histMonth = null, histRange = 30;
 function go(t){ tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); render(); window.scrollTo(0,0); }
 document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { if(b.dataset.tab === 'check') viewDate = todayKey(); go(b.dataset.tab); }));
 function render(){ ({home:renderHome, check:renderCheck, history:renderHistory, settings:renderSettings})[tab](); }
 
 /* ===== ホーム ===== */
 function renderHome(){
-  const g = state.config.guidelines.filter(s => s.trim());
   let h = '';
   if(!cats().length){
     h += `<h1>セルフチェック</h1><div class="card empty"><p>チェック項目がまだありません。</p>
@@ -208,11 +229,33 @@ function renderHome(){
   if(days >= 7 && (!lb || (Date.now() - lb) > 30*864e5)){
     h += `<div class="notice">最後のバックアップから30日以上たっています。「設定」→「バックアップを書き出す」で保存しておきましょう。</div>`;
   }
-  if(g.length) h += `<div class="card"><h2>行動指針</h2><ul class="guide">${g.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`;
-  const goal = (state.config.goal || '').trim();
-  if(goal) h += `<div class="card"><h2>目標</h2><div style="font-size:17px;font-weight:600;white-space:pre-wrap">${esc(goal)}</div></div>`;
-  h += `<button class="btn" onclick="viewDate=todayKey();go('check')">チェックする</button>`;
+  const v = state.config.vision;
+  const ws = v && Array.isArray(v.words) ? v.words : [];
+  if(ws.length){
+    if(wordIdx == null || wordIdx >= ws.length) wordIdx = Math.floor(Math.random() * ws.length);
+    h += `<button class="word" id="word"><div class="lb">今日の言葉　<span id="wn">${wordIdx+1}</span> / ${ws.length}</div><div class="tx" id="wt">${esc(ws[wordIdx])}</div><div class="hint">タップで次へ</div></button>`;
+  }
+  if(v && (ws.length || (v.sections || []).length)){
+    for(const sec of (v.sections || [])){
+      h += `<details class="vs"><summary>${esc(sec.title)}</summary><div class="body">`;
+      for(const it of (sec.items || [])){
+        if(typeof it === 'string') h += `<div class="ln">${esc(it)}</div>`;
+        else if(it.sub) h += `<div class="sub">${esc(it.sub)}</div>`;
+        else h += `<div class="ln"><div class="h">${esc(it.h || '')}</div>${esc(it.t || '')}</div>`;
+      }
+      h += `</div></details>`;
+    }
+    if(ws.length) h += `<details class="vs"><summary>言葉の一覧（${ws.length}）</summary><div class="body">${ws.map(w => `<div class="ln wl">${esc(w)}</div>`).join('')}</div></details>`;
+  } else {
+    h += `<div class="card empty"><p class="muted">「設定」→「VISIONファイルを読み込む」で、ここにVISIONが表示されます。</p></div>`;
+  }
+  h += `<button class="btn" style="margin-top:12px" onclick="viewDate=todayKey();go('check')">チェックする</button>`;
   $('#view').innerHTML = h;
+  const wb = $('#word');
+  if(wb) wb.onclick = () => {
+    if(ws.length > 1){ let n; do{ n = Math.floor(Math.random() * ws.length); }while(n === wordIdx); wordIdx = n; }
+    $('#wn').textContent = wordIdx + 1; $('#wt').textContent = ws[wordIdx];
+  };
 }
 
 /* ===== チェック ===== */
@@ -361,10 +404,25 @@ function renderSettings(){
   });
   h += `<button class="btn sub" id="addCat">＋ カテゴリを追加</button></div>`;
 
-  h += `<div class="card"><h2>行動指針</h2><p class="muted" style="margin-top:0">1行に1つ書いてください。ホーム画面に表示されます。</p>
-    <textarea id="guides" style="min-height:150px">${esc(state.config.guidelines.join('\n'))}</textarea></div>`;
-  h += `<div class="card"><h2>目標</h2><p class="muted" style="margin-top:0">ホーム画面の行動指針の下に表示されます。</p>
-    <textarea id="goal" style="min-height:70px">${esc(state.config.goal || '')}</textarea></div>`;
+  const vv = vis();
+  h += `<div class="card"><h2>VISION</h2><p class="muted" style="margin-top:0">言葉 ${vv.words.length} ／ 見出し ${vv.sections.length}　ホーム画面に表示されます。</p>`;
+  h += `<details class="ved" data-ved="w" ${vedOpen.has('w') ? 'open' : ''}><summary>言葉を編集（${vv.words.length}）</summary>
+    <p class="muted" style="margin-top:0">欄の中の改行は、ホーム画面でもそのまま改行されます。</p>`;
+  vv.words.forEach((w, i) => {
+    h += `<div class="wrow"><textarea rows="${w.split('\n').length + 1}" data-wtext="${i}">${esc(w)}</textarea><div class="wtools">
+      <button class="mini" data-wup="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mini" data-wdown="${i}" ${i === vv.words.length-1 ? 'disabled' : ''}>↓</button><button class="mini del" data-wdel="${i}" style="color:var(--warn)">✕</button></div></div>`;
+  });
+  h += `<button class="mini" id="wadd">＋ 言葉を追加</button></details>`;
+  h += `<details class="ved" data-ved="s" ${vedOpen.has('s') ? 'open' : ''}><summary>見出しと内容を編集（${vv.sections.length}）</summary>
+    <p class="muted" style="margin-top:0">1行に1項目。「#」で始まる行は小見出し、「｜」で区切ると「名前｜説明」になります。</p>`;
+  vv.sections.forEach((sec, i) => {
+    const body = secToText(sec);
+    h += `<div class="sec"><div class="shead"><input type="text" value="${esc(sec.title || '')}" data-stitle="${i}">
+      <button class="mini" data-sup="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mini" data-sdown="${i}" ${i === vv.sections.length-1 ? 'disabled' : ''}>↓</button><button class="mini del" data-sdel="${i}">削除</button></div>
+      <textarea rows="${Math.min(Math.max(body.split('\n').length + 1, 4), 20)}" data-sbody="${i}">${esc(body)}</textarea></div>`;
+  });
+  h += `<button class="mini" id="sadd">＋ 見出しを追加</button></details>`;
+  h += `<button class="btn sub" id="vimp" style="margin-top:12px">VISIONファイルを読み込む</button></div>`;
 
   h += `<div class="card"><h2>日付の切り替え時刻</h2><p class="muted" style="margin-top:0">この時刻より前の記録は前日分になります。</p>
     <select id="dsh">${[0,1,2,3,4,5,6].map(v => `<option value="${v}" ${v === state.config.dayStartHour ? 'selected' : ''}>午前${v}時</option>`).join('')}</select></div>`;
@@ -377,7 +435,7 @@ function renderSettings(){
     <button class="btn sub" id="bk">バックアップを書き出す</button>
     <button class="btn sub" id="rs">バックアップから復元</button>
     <button class="btn sub" id="imp">項目ファイルを読み込む</button></div>`;
-  h += `<p class="muted" style="text-align:center">セルフチェック v1.5</p>`;
+  h += `<p class="muted" style="text-align:center">セルフチェック v1.7</p>`;
   $('#view').innerHTML = h;
 
   if(navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $('#persist'); if(el) el.textContent = p ? '（保護モード：有効）' : ''; });
@@ -399,8 +457,19 @@ function renderSettings(){
   document.querySelectorAll('[data-iadd]').forEach(el => el.onclick = () => { const t = prompt('追加する項目'); if(!t || !t.trim()) return;
     const c = state.config.categories.find(x => x.id === el.dataset.iadd); c.items.push({id:uid('i'), text:t.trim()}); changed('追加しました'); renderSettings(); });
   $('#addCat').onclick = () => { const t = prompt('カテゴリ名'); if(!t || !t.trim()) return; state.config.categories.push({id:uid('c'), name:t.trim(), items:[]}); changed('追加しました'); renderSettings(); };
-  $('#guides').onchange = e => { state.config.guidelines = e.target.value.split('\n').map(s => s.trim()).filter(Boolean); save(); toast('保存しました'); };
-  $('#goal').onchange = e => { state.config.goal = e.target.value.trim(); save(); toast('保存しました'); };
+  $('#vimp').onclick = () => pickFile(importVision);
+  document.querySelectorAll('details.ved').forEach(d => d.ontoggle = () => { d.open ? vedOpen.add(d.dataset.ved) : vedOpen.delete(d.dataset.ved); });
+  const vsave = (msg, re) => { state.config.vision = vv; save(); if(msg) toast(msg); if(re) renderSettings(); };
+  const swap = (arr, i, j) => { if(j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+  document.querySelectorAll('[data-wtext]').forEach(el => el.onchange = () => { const t = el.value.replace(/\s+$/,'').replace(/^\s*\n/,''); if(t.trim()){ vv.words[+el.dataset.wtext] = t; vsave('保存しました'); } });
+  document.querySelectorAll('[data-wup],[data-wdown]').forEach(el => el.onclick = () => { const i = +(el.dataset.wup ?? el.dataset.wdown); swap(vv.words, i, el.dataset.wup != null ? i-1 : i+1); vsave('', true); });
+  document.querySelectorAll('[data-wdel]').forEach(el => el.onclick = () => { const i = +el.dataset.wdel; if(confirm(`「${vv.words[i].replace(/\n/g,' ')}」を削除しますか？`)){ vv.words.splice(i, 1); wordIdx = null; vsave('削除しました', true); } });
+  $('#wadd').onclick = () => { const t = prompt('追加する言葉'); if(!t || !t.trim()) return; vv.words.push(t.trim()); vsave('追加しました', true); };
+  document.querySelectorAll('[data-stitle]').forEach(el => el.onchange = () => { if(el.value.trim()){ vv.sections[+el.dataset.stitle].title = el.value.trim(); vsave('保存しました'); } });
+  document.querySelectorAll('[data-sbody]').forEach(el => el.onchange = () => { vv.sections[+el.dataset.sbody].items = textToItems(el.value); vsave('保存しました'); });
+  document.querySelectorAll('[data-sup],[data-sdown]').forEach(el => el.onclick = () => { const i = +(el.dataset.sup ?? el.dataset.sdown); swap(vv.sections, i, el.dataset.sup != null ? i-1 : i+1); vsave('', true); });
+  document.querySelectorAll('[data-sdel]').forEach(el => el.onclick = () => { const i = +el.dataset.sdel; if(confirm(`見出し「${vv.sections[i].title}」と、その内容を削除しますか？`)){ vv.sections.splice(i, 1); vsave('削除しました', true); } });
+  $('#sadd').onclick = () => { const t = prompt('見出しの名前'); if(!t || !t.trim()) return; vv.sections.push({title:t.trim(), items:[]}); vedOpen.add('s'); vsave('追加しました', true); };
   $('#dsh').onchange = e => { state.config.dayStartHour = +e.target.value; save(); toast('保存しました'); };
   $('#csv').onclick = exportCsv;
   $('#bk').onclick = exportBackup;
@@ -450,7 +519,7 @@ function restoreBackup(o){
 function importConfig(o){
   if(!o || o.type !== 'selfcheck-config' || !Array.isArray(o.categories)){ alert('項目ファイルではありません。'); return; }
   const has = cats().length > 0;
-  if(has && !confirm('現在のチェック項目と行動指針を、ファイルの内容で置き換えますか？（過去の記録は残ります）')) return;
+  if(has && !confirm('現在のチェック項目を、ファイルの内容で置き換えますか？（過去の記録は残ります）')) return;
   const newCats = o.categories.map(c => ({id:c.id || uid('c'), name:c.name, items:(c.items||[]).map(i => typeof i === 'string' ? {id:uid('i'), text:i} : {id:i.id || uid('i'), text:i.text})}));
   const newIds = new Set(newCats.map(c => c.id));
   // 既存カテゴリでファイルに無いものは「削除済」として残し、過去記録の項目名を保持する
@@ -463,8 +532,25 @@ function importConfig(o){
   refreshTodayIds(); save(); toast('読み込みました'); go('home');
 }
 
+function vis(){ const v = state.config.vision || {}; return {name:v.name || '', words:Array.isArray(v.words) ? v.words : [], sections:Array.isArray(v.sections) ? v.sections : []}; }
+function secToText(sec){ return (sec.items || []).map(it => typeof it === 'string' ? it : it.sub ? '# ' + it.sub : (it.h || '') + '｜' + (it.t || '')).join('\n'); }
+function textToItems(txt){
+  const out = [];
+  for(let ln of txt.split('\n')){ ln = ln.trim(); if(!ln) continue;
+    if(/^[#＃]/.test(ln)){ const t = ln.replace(/^[#＃]+\s*/, ''); if(t) out.push({sub:t}); continue; }
+    const k = ln.search(/[｜|]/);
+    if(k > 0) out.push({h:ln.slice(0, k).trim(), t:ln.slice(k + 1).trim()}); else out.push(ln); }
+  return out;
+}
+function importVision(o){
+  if(!o || o.type !== 'selfcheck-vision' || !Array.isArray(o.words) || !Array.isArray(o.sections)){ alert('VISIONファイルではありません。'); return; }
+  if(state.config.vision && !confirm('設定で編集した内容も含めて、今のVISIONをファイルの内容で置き換えますか？')) return;
+  state.config.vision = {name:o.name || '', words:o.words.map(String), sections:o.sections};
+  wordIdx = null; save(); toast('読み込みました'); go('home');
+}
+
 /* ===== 起動 ===== */
-document.addEventListener('visibilitychange', () => { if(!document.hidden && tab !== 'settings') render(); });
+document.addEventListener('visibilitychange', () => { if(document.hidden){ wordIdx = null; return; } if(tab !== 'settings') render(); });
 if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 go('home');
 </script>
